@@ -1,0 +1,6 @@
+{% if category_top_targets %}
+<p><strong>{{ category_n_below }} of {{ n_categories }} pages</strong> are clearly below the {{ category_benchmark|fmt('.1f') }}% average. Treat these as audit candidates; statistical flags can occur by chance.</p>
+<p>Start with {% for c in category_top_targets %}<strong>{{ c }}</strong>{% if not loop.last %}, {% endif %}{% endfor %}: together they represent <strong>{{ category_top3_at_stake|fmt(',') }}</strong> of the <strong>{{ category_total_at_stake|fmt(',') }}</strong> potential carts.</p>
+{% else %}
+<p>No product-type page's 95% interval lies entirely below the average — the seen → carted drop is spread evenly across the catalogue rather than concentrated on specific pages.</p>
+{% endif %}

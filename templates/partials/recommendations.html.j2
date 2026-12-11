@@ -1,0 +1,34 @@
+<div class="rec-grid">
+  <article class="rec">
+    <span class="rec-priority p1">Priority 1</span>
+    <h4>Improve product discovery</h4>
+    <ul class="rec-bullets">
+      <li><strong>Finding:</strong> {{ total_lost_discovery|fmt(',') }} sessions ({{ (100 - view_rate)|fmt('.0f') }}%) never see a product.</li>
+      <li><strong>Do:</strong> Review high-volume landing pages, product visibility above the fold, and any tracking gaps{% if weak_page_rows %}. Start with {% for r in weak_page_rows[:3] %}<code>{{ r.landing_page }}</code>{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}.</li>
+      <li><strong>Measure:</strong> Product-view rate on those landing pages; compare with the {{ view_rate|fmt('.1f') }}% site rate.</li>
+      <li><strong>Potential:</strong> {% if real_pages_n %}~{{ weak_extra_views|fmt(',') }} added product views and {{ rec1_orders|fmt(',') }} orders if weak pages reach the site rate; estimated revenue ${{ rec1_rev_low|fmt(',.0f') }}–${{ rec1_rev_high|fmt(',.0f') }}.{% else %}No page-level opportunity could be sized from the available data.{% endif %}</li>
+    </ul>
+  </article>
+
+  <article class="rec">
+    <span class="rec-priority p2">Priority 2</span>
+    <h4>Test cart recovery</h4>
+    <ul class="rec-bullets">
+      <li><strong>Finding:</strong> {{ cart_abandon_pct|fmt('.0f') }}% of carting sessions never begin checkout; Week-1 return is {{ wk1_display }}.</li>
+      <li><strong>Do:</strong> Test a cart reminder within 24 hours for identifiable users, against a holdout group.</li>
+      <li><strong>Measure:</strong> Incremental purchases within 7 days; account for the {{ recovery_7d_pct|fmt('.1f') }}% baseline recovery.</li>
+      <li><strong>Potential:</strong> ~{{ rec2_cart_orders|fmt(',') }} orders and <strong>~${{ rec2_cart_rev|fmt(',.0f') }}</strong> if {{ (CART_RECOVERY * 100)|fmt('.0f') }}% of abandoned carts reach checkout; this is a planning estimate.</li>
+    </ul>
+  </article>
+
+  <article class="rec">
+    <span class="rec-priority p3">Priority 3</span>
+    <h4>Improve product listings</h4>
+    <ul class="rec-bullets">
+      <li><strong>Finding:</strong> {% if category_top_targets %}{{ category_n_below }} of {{ n_categories }} product types are clearly below the {{ category_benchmark|fmt('.1f') }}% average. Highest opportunity: {{ category_top_targets|join(', ') }}.{% else %}No product type is clearly below average; the carting gap appears spread across the catalogue.{% endif %}</li>
+      <li><strong>Do:</strong> Review product images, price, size and stock information, then test one listing change at a time.</li>
+      <li><strong>Measure:</strong> Seen-to-cart rate against the {{ category_benchmark|fmt('.1f') }}% product-type average.</li>
+      <li><strong>Potential:</strong> {% if category_top_targets %}{{ category_top3_at_stake|fmt(',') }} additional carts at the average; estimated revenue ${{ cat_revenue_low|fmt(',.0f') }}–${{ cat_revenue|fmt(',.0f') }} (upper-bound estimate).{% else %}No page-level impact estimate is available.{% endif %}</li>
+    </ul>
+  </article>
+</div>

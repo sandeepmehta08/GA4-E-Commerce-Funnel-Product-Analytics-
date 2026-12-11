@@ -1,0 +1,350 @@
+{#- dashboard.html.j2 — the page generate_dashboard.py renders.
+    Autoescaped: every {{ value }} is HTML-escaped unless marked |safe (charts,
+    plotly.js, the rendered brief). |fmt(spec) formats a number like Python's
+    format(value, spec); |pval formats a p-value. Narrative fragments with
+    their own logic live in partials/.
+
+    Order follows the questions a stakeholder asks, answer first: the headline
+    and KPIs, where the funnel leaks, whether it is the traffic, the device or
+    the catalogue, whether visitors come back, what to do, then an appendix.
+    Report sections run from 1 (funnel) through 6 (actions), followed by
+    section 7 (appendix); appendix items have their own sequence. -#}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GA4 Product Funnel Analysis</title>
+<!-- plotly.js is embedded (not loaded from a CDN) so the file works offline and
+     the JS version always matches the Python plotly package that built the figures. -->
+<script type="text/javascript">{{ plotly_js|safe }}</script>
+<style>
+{% include "dashboard.css" %}
+</style>
+</head>
+<body>
+
+<header class="page-header" id="top">
+  <div class="header-shell">
+    <div class="header-copy">
+      <h1>Where does the ecommerce funnel lose shoppers?</h1>
+      <p class="header-description">A product analytics study of the Google Merchandise Store sample.</p>
+      <div class="subtitle"><span>Built with SQL, Python and BigQuery</span></div>
+    </div>
+  </div>
+</header>
+
+<div class="container">
+
+  <!-- ── 1 · The answer ─────────────────────────────────────────────────── -->
+  <div class="exec-card">
+    <div class="priority-tag">Primary bottleneck: {{ priority_label }}</div>
+    <p>{% include "partials/exec_summary.html.j2" %}</p>
+  </div>
+
+  <div class="kpi-grid">
+    <div class="kpi">
+      <div class="kpi-label">Sessions</div>
+      <div class="kpi-value">{{ total_sessions|fmt(',') }}</div>
+      <div class="kpi-sub">{{ unique_users|fmt(',') }} users · {{ (total_sessions / unique_users)|fmt('.1f') }} sessions each</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Session → Purchase</div>
+      <div class="kpi-value">{{ overall_cvr|fmt('.2f') }}%</div>
+      <div class="kpi-sub">{{ purchase_n|fmt(',') }} purchases, every step in order</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Revenue</div>
+      <div class="kpi-value">${{ total_revenue|fmt(',.0f') }}</div>
+      <div class="kpi-sub">funnel purchases · AOV ${{ aov|fmt(',.2f') }}, median ${{ median_order|fmt(',.0f') }}</div>
+    </div>
+    <div class="kpi {{ ('warn' if wk1_warn else '') }}">
+      <div class="kpi-label">Next-week return {{ retention_flag }}</div>
+      <div class="kpi-value">{{ wk1_display }}</div>
+      <div class="kpi-sub">average of {{ wk1_n_cohorts }} weekly cohorts{% if has_retention_trend and retention_changed %} · {{ trend_from.month }} {{ trend_from.lo|fmt('.0f') }}–{{ trend_from.hi|fmt('.0f') }}%, {{ trend_to.month }} {{ trend_to.lo|fmt('.0f') }}–{{ trend_to.hi|fmt('.0f') }}%{% endif %}</div>
+    </div>
+  </div>
+
+{% include "partials/dq_callout.html.j2" %}
+
+  <!-- ── 1 · Where does the funnel leak? ────────────────────────────────── -->
+  <h2 class="section-label section-problem" id="leak">1 · Where does the funnel leak?</h2>
+  <div class="card">
+    <div class="chart-insight">
+      <div>
+        <h3 class="chart-title">{% if disc_is_biggest %}{{ (100 - view_rate)|fmt('.0f') }}% of sessions never see a product, and {{ cart_abandon_pct|fmt('.0f') }}% of carts are abandoned before checkout{% else %}The largest loss is {{ biggest_drop_step }} → next step ({{ biggest_drop_n|fmt(',') }} sessions){% endif %}</h3>
+        <p class="chart-hint">The menu switches the funnel to one segment; the title and the tables describe all sessions.</p>
+        {{ charts.funnel|safe }}
+      </div>
+      <div class="insight-panel">
+          <h4>Losses, largest first</h4>
+          <table class="dev-table loss-table">
+            <thead><tr><th>Step</th><th>Lost</th><th>Drop-off</th></tr></thead>
+            <tbody>
+{% for r in step_losses -%}
+<tr><td class="dev-name">{{ r.from }} → {{ r.to }}</td><td>{{ r.lost|fmt(',') }}</td><td class="dev-key">{{ r.drop_pct|fmt('.1f') }}%</td></tr>
+{% endfor %}
+            </tbody>
+          </table>
+          <p style="margin-top:12px"><strong>Sequential</strong>: a session counts at a step only if it
+          completed every earlier step in order, within the same session, as a closed funnel does in GA4.
+          {% if disc_is_biggest %}Discovery is the largest loss by far. {% endif %}{{ cart_abandon_pct|fmt('.0f') }}% of carts never reach
+          checkout{{ (', the largest loss once a shopper has shown purchase intent' if (cart_abandon_pct > (100 - checkout_to_purch)) else '') }}.</p>
+      </div>
+    </div>
+    <p class="caveat-note section-note"><strong>Time to convert.</strong> Sessions that buy take a median
+    {{ total_ttc_min|fmt('.0f') }} minutes from session start to purchase ({{ ttc_minutes[2]|fmt('.1f') }} min cart → checkout,
+    {{ ttc_minutes[3]|fmt('.1f') }} min checkout → purchase); that describes buyers, not why carts are abandoned.
+    The saw-products → cart gap is partly a tracking signal, not behaviour: {{ cart_same_ts_pct|fmt('.0f') }}% of carting
+    sessions ({{ cart_same_ts|fmt(',') }} of {{ carting_all|fmt(',') }}) log their first add-to-cart at the exact
+    microsecond of their first product impression, and {{ cart_no_view|fmt(',') }} carts come before or without one —
+    quick-add buttons on listings firing both events at once.</p>
+  </div>
+
+{% include "partials/what_changed.html.j2" %}
+
+  <!-- ── 2 · Is it the traffic? ─────────────────────────────────────────── -->
+  <h2 class="section-label section-heading" id="traffic">2 · Is it the traffic? Channels and markets</h2>
+  <div class="card">
+    <div class="chart-insight">
+      <div>
+        <h3 class="chart-title">{% if channel_is_driver %}Product reach varies by {{ channel_view_spread|fmt('.1f') }}pp across channels{% else %}Every channel loses at least {{ (100 - best_view_pct)|fmt('.0f') }}% of sessions before a product <span class="muted">· {{ channel_view_spread|fmt('.1f') }}pp spread, under the 10pp threshold</span>{% endif %}</h3>
+        {{ charts.channel|safe }}
+      </div>
+      <div class="insight-panel">
+        <h4>Conclusion</h4>
+        {% include "partials/channel_verdict.html.j2" %}
+        <details class="caveat"><summary>How channel is defined</summary>
+        <p class="caveat-note">{% include "partials/channel_basis_note.html.j2" %} The public sample obfuscates
+        some values (<code>&lt;Other&gt;</code>, <code>(data deleted)</code>);
+        they are kept as reported rather than guessed.</p></details>
+      </div>
+    </div>
+    <table class="dev-table sortable" style="margin-top:20px">
+      <thead>
+        <tr>
+          <th>Channel</th><th>Sessions</th><th>Share</th><th>Saw Product</th>
+          <th>Saw → Cart</th><th>Purchase</th><th>Rev / Session</th>
+        </tr>
+      </thead>
+      <tbody>
+{% include "partials/channel_rows.html.j2" %}
+      </tbody>
+    </table>
+    <p class="table-note">
+      * fewer than 30 purchases — the <em>purchase</em> and revenue columns are too
+      noisy to compare. View-item rates rest on session counts and are unaffected.
+      Channels under 1% of sessions are grouped.</p>
+{% include "partials/markets.html.j2" %}
+  </div>
+
+  <!-- ── 3 · Is it the device? ──────────────────────────────────────────── -->
+  <h2 class="section-label section-heading" id="device">3 · Is it the device?</h2>
+  <div class="card">
+    <p class="lead"><strong>No.</strong> Session-to-purchase rates differ by
+    <strong>{{ device_gap|fmt('.2f') }}pp</strong> across desktop, mobile and tablet
+    (χ² {{ device_test.p|pval }}{{ (", significant but negligible, Cramér's V = " ~ device_test['cramers_v']|fmt('.3f')) if device_significant else ', no evidence of a difference' }}).
+    A mobile-first redesign would not move the number.</p>
+    <table class="dev-table" style="margin-top:14px">
+      <thead>
+        <tr>
+          <th>Device</th><th>Sessions</th><th>Share</th>
+          <th>Saw Product</th><th>Add to Cart</th><th>Purchase</th><th>95% CI</th>
+        </tr>
+      </thead>
+      <tbody>
+{% include "partials/device_rows.html.j2" %}
+      </tbody>
+    </table>
+  </div>
+
+  <!-- ── 4 · Where in the catalogue? ────────────────────────────────────── -->
+  <h2 class="section-label section-heading" id="catalogue">4 · Where in the catalogue? Listing pages and price</h2>
+  <div class="card">
+    <p class="lead">Product-type listing pages are compared with one another. Brand, collection and parent pages are shown separately because they mix product types.</p>
+    <div class="chart-insight">
+      <div>
+        <h3 class="chart-title">{% if category_n_below %}{{ category_n_below }} of {{ n_categories }} product-type pages cart below the {{ category_benchmark|fmt('.1f') }}% average <span class="muted">· most carts at stake at the top</span>{% else %}No product-type page carts clearly below the {{ category_benchmark|fmt('.1f') }}% average{% endif %}</h3>
+        {{ charts.category|safe }}
+      </div>
+      <div class="insight-panel">
+        <h4>Where to start the merchandising audit</h4>
+        {% include "partials/category_verdict.html.j2" %}
+        {% include "partials/category_price_note.html.j2" %}
+      </div>
+    </div>
+    <table class="dev-table sortable" style="margin-top:20px">
+      <thead>
+        <tr>
+          <th>Product-type page</th><th>Sessions that saw it</th><th>Carting sessions</th>
+          <th>Seen → Carted</th><th>95% CI</th><th>vs average</th><th>Carts at stake</th>
+        </tr>
+      </thead>
+      <tbody>
+{% include "partials/category_rows.html.j2" %}
+      </tbody>
+    </table>
+
+    <div class="two-col sub-block">
+      <div>
+        <h4 class="sub-h">Brand, collection and parent pages · not ranked</h4>
+        <table class="dev-table">
+          <thead><tr><th>Page</th><th>Level</th><th>Saw it</th><th>Seen → Carted</th><th>95% CI</th></tr></thead>
+          <tbody>
+{% for r in listing_other_rows -%}
+<tr><td class="dev-name">{{ r.item_category }}</td><td class="level">{{ r.level }}</td><td>{{ r.viewing_sessions|int|fmt(',') }}</td><td class="dev-key">{{ r.atc_pct|fmt('.1f') }}%</td><td class="ci">{{ r.ci[0]|fmt('.1f') }}–{{ r.ci[1]|fmt('.1f') }}%</td></tr>
+{% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <div>
+        <h4 class="sub-h">By the product's price · a real product attribute</h4>
+        <h3 class="chart-title">Items at {{ price_best_band }} are carted most, {{ price_worst_band }} least</h3>
+        {{ charts.price|safe }}
+        <p class="table-note">Items at <strong>{{ price_best_band }}</strong> are carted most ({{ price_best_pct|fmt('.1f') }}%),
+        items at <strong>{{ price_worst_band }}</strong> least ({{ price_worst_pct|fmt('.1f') }}%; χ² {{ price_band_test.p|pval }}).
+        A session sees items in several bands, so bands are not additive.</p>
+      </div>
+    </div>
+    <details class="caveat section-note"><summary>How the catalogue figures are counted</summary>
+    <p class="caveat-note">A session "saw" a page's products when one appeared in a viewed
+    product list. It counts as carted only if the item actually carted (the one with a quantity, not the
+    rest of the list) is from that page and was carted after the first sighting, so rates are stricter than
+    the {{ shoppers_atc|fmt('.0f') }}% shoppers figure. Pages with fewer than {{ MIN_CATEGORY_VIEWS|fmt(',') }}
+    viewing sessions ({{ category_excluded_n }} excluded) and <code>(not set)</code>
+    ({{ category_notset_share|fmt('.1f') }}% of views) are not shown. Labels are normalised to their last path
+    segment (<code>Lifestyle/Bags/</code> → <code>Bags</code>): {{ category_raw_labels }} raw labels collapse into
+    {{ (category_raw)|length }}, {{ category_merged_groups }} merged from more than one; the level comes from the
+    segment above (Hats under Apparel is a product type, Google under Shop by Brand a brand, Sale under the store
+    root a collection).</p></details>
+  </div>
+
+  <!-- ── 5 · Do they come back? ─────────────────────────────────────────── -->
+  <h2 class="section-label section-heading" id="retention">5 · Do they come back? Weekly cohort retention</h2>
+  <div class="card">
+    <div class="chart-insight flip">
+      <div class="insight-panel">
+        <h4>What this shows</h4>
+        <p>Weekly cohorts show the share of first-time users who return in later calendar weeks. Week-1 return means {{ WK1_DEFINITION }}.</p>
+        <p>Average Week-1 return: <strong>{{ wk1_display }}</strong>{% if wk1_warn %}, below the {{ WK1_TARGET|fmt('.0f') }}% planning target{% endif %}.</p>
+        {% include "partials/retention_trend.html.j2" %}
+        <details class="caveat"><summary>How to read the cohorts</summary>
+        {% include "partials/partial_cohort_note.html.j2" %}
+        <p><strong>2 · Recent cohorts are right-censored.</strong> A user who joined in the final week has
+        not had the chance to return, so those cells are <strong>blank, not 0%</strong>.</p>
+        {% if cohort_known_n -%}
+        <p><strong>3 · Users already known before the window are left out.</strong>
+        {{ cohort_known_n|fmt(',') }} users ({{ cohort_known_pct|fmt('.1f') }}%) arrive in the window on a
+        return visit (GA4's session number is above 1), so their real first week is earlier and
+        unobserved.{% if cohort_known_wk1 is not none and cohort_new_wk1 is not none %} They return the next
+        week at {{ cohort_known_wk1|fmt('.1f') }}% against {{ cohort_new_wk1|fmt('.1f') }}% for new users{% endif %};
+        counted as new, they piled into the first weeks and made those cohorts look far stickier than they
+        are.</p>
+        {%- endif %}</details>
+      </div>
+      <div>
+        <h3 class="chart-title">{% if has_retention_trend and retention_changed %}Week-1 return {{ "fell" if retention_fell else "rose" }} from {{ trend_from.lo|fmt('.0f') }}–{{ trend_from.hi|fmt('.0f') }}% in {{ trend_from.month }} cohorts to {{ trend_to.lo|fmt('.0f') }}–{{ trend_to.hi|fmt('.0f') }}% in {{ trend_to.month }}{% else %}{{ wk1_display }} of a weekly cohort returns the next week{% endif %} <span class="muted">· % of each cohort with a session in each later week</span></h3>
+        {{ charts.cohort|safe }}
+      </div>
+    </div>
+  </div>
+
+{% include "partials/new_vs_returning.html.j2" %}
+
+  <!-- ── 6 · What should we do? ─────────────────────────────────────────── -->
+  <h2 class="section-label section-heading" id="actions">6 · What should we do?</h2>
+{% include "partials/recommendations.html.j2" %}
+
+  <!-- ── 7 · Appendix ───────────────────────────────────────────────────── -->
+  <h2 class="section-label section-heading" id="appendix">7 · Appendix</h2>
+
+  <details class="card appendix" id="appendix-data-quality">
+    <summary>1 · Data quality <span class="appendix-sub">tagging, event coverage and revenue limits</span></summary>
+    <div class="appendix-body">
+{% include "partials/data_quality.html.j2" %}
+    </div>
+  </details>
+
+  <details class="card appendix">
+    <summary>2 · Methodology <span class="appendix-sub">funnel, metrics and experiment assumptions</span></summary>
+    <div class="appendix-body prose">
+      <p><strong>Funnel:</strong> sessions are keyed by user and GA4 session ID. Steps count only when completed in order within the same session; purchases following carts from earlier sessions are excluded.</p>
+      <p><strong>Comparisons:</strong> rates use Wilson 95% intervals. Group differences use chi-square tests and Cramér's V. Product pages are flagged only when their full interval is below the average. Channel thresholds are analyst-set.</p>
+      <p><strong>Retention:</strong> weekly cohorts include users whose first observed session is in the analysis window. Recent incomplete weeks are not treated as zero return.</p>
+      <p><strong>Experiments:</strong> estimates assume a 50/50 split, 5% significance and 80% power. Tests should randomise by user; reported durations are planning estimates.</p>
+    </div>
+  </details>
+
+  <details class="card appendix">
+    <summary>3 · About this dataset <span class="appendix-sub">the store, export and events used</span></summary>
+    <div class="appendix-body">
+      <div class="about-grid">
+        <div>
+          <strong class="about-h">Business</strong>
+          <strong>Google Merchandise Store</strong> (<a href="https://shop.googlemerchandisestore.com" target="_blank" rel="noopener">shop.googlemerchandisestore.com</a>):
+          B2C e-commerce selling Google-branded merchandise — apparel, accessories and stationery.
+        </div>
+        <div>
+          <strong class="about-h">Dataset</strong>
+          {% if IS_PUBLIC_SAMPLE %}Google's public obfuscated GA4 export on BigQuery{% else %}GA4 BigQuery export{% endif %}
+          (<code>{{ DATASET }}</code>) · {{ date_label }} · {{ total_sessions|fmt(',') }} sessions ·
+          {{ unique_users|fmt(',') }} users.
+          {% if IS_PUBLIC_SAMPLE %}Absolute numbers are illustrative; rates, funnel patterns and the method are valid.{% endif %}
+        </div>
+        <div>
+          <strong class="about-h">Events analysed</strong>
+          <code>session_start</code> · <code>page_view</code> · <code>view_item</code> · <code>add_to_cart</code> ·
+          <code>begin_checkout</code> · <code>purchase</code>, from the raw event stream (nested
+          <code>event_params</code> and <code>items</code>, unnested in SQL).
+        </div>
+      </div>
+    </div>
+  </details>
+
+  <details class="card appendix">
+    <summary>4 · How this page is built <span class="appendix-sub">analysis and report pipeline</span></summary>
+    <div class="appendix-body prose">
+      <p>Python queries the GA4 BigQuery export, calculates metrics with pandas, and renders Plotly charts into this Jinja2 dashboard. The notebook sends computed results—not raw events or SQL—to an LLM; the reviewed brief is included below.</p>
+      <p class="arch">GA4 BigQuery → SQL (<code>queries.py</code>) → pandas metrics → Plotly + Jinja2 → <code>dashboard.html</code><br>pandas metrics → notebook §9 → LLM → reviewed brief → appendix</p>
+      <p class="table-note">Generated {{ generated_date }} · Python {{ python_version }} · Plotly {{ plotly_version }}</p>
+    </div>
+  </details>
+
+{% include "partials/appendix_brief.html.j2" %}
+
+</div>
+
+<script>
+// Small, dependency-free behaviours; the page is complete without them.
+(function () {
+  // Sortable tables: click a header; cells sort on their data-v value.
+  document.querySelectorAll("table.sortable").forEach(function (table) {
+    table.querySelectorAll("th").forEach(function (th, col) {
+      th.tabIndex = 0; th.title = "Sort by this column";
+      var sort = function () {
+        var asc = th.dataset.dir !== "asc";
+        table.querySelectorAll("th").forEach(function (h) { delete h.dataset.dir; });
+        th.dataset.dir = asc ? "asc" : "desc";
+        var body = table.tBodies[0], rows = Array.prototype.slice.call(body.rows);
+        rows.sort(function (a, b) {
+          var x = a.cells[col].dataset.v, y = b.cells[col].dataset.v;
+          var nx = parseFloat(x), ny = parseFloat(y);
+          var d = (isNaN(nx) || isNaN(ny)) ? String(x).localeCompare(String(y)) : nx - ny;
+          return asc ? d : -d;
+        });
+        rows.forEach(function (r) { body.appendChild(r); });
+      };
+      th.addEventListener("click", sort);
+      th.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); sort(); } });
+    });
+  });
+  // A link to a collapsed appendix block opens it.
+  var openTarget = function () {
+    var el = location.hash && document.getElementById(location.hash.slice(1));
+    if (el && el.tagName === "DETAILS") el.open = true;
+  };
+  window.addEventListener("hashchange", openTarget); openTarget();
+})();
+</script>
+</body>
+</html>

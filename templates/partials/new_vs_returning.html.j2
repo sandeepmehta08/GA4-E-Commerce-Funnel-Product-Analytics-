@@ -1,0 +1,25 @@
+{% if has_visitor_split %}
+  <h3 class="subsection-heading">5.1 · New vs returning sessions</h3>
+  <div class="card">
+    <div class="two-col" style="gap:28px">
+      <div>
+        <table class="dev-table">
+          <thead><tr><th>Funnel</th><th>New (session 1)</th><th>Returning</th></tr></thead>
+          <tbody>
+{% for label, key, f in [("Sessions", "sessions", "{:,}"), ("Saw a product", "view_pct", "{:.1f}%"),
+                          ("Saw → carted", "view_to_cart", "{:.1f}%"), ("Cart → checkout", "cart_to_checkout", "{:.1f}%"),
+                          ("Session → purchase", "cvr", "{:.2f}%"),
+                          ("Revenue / session", "rev_per_session", "${:,.2f}")] -%}
+<tr><td class="dev-name">{{ label }}</td><td>{{ f.format(vs_new[key]) }}</td><td>{{ f.format(vs_ret[key]) }}</td></tr>
+{% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <div class="insight-panel">
+        <h4>Conclusion</h4>
+        <p>Returning sessions are {{ ((vs_ret['sessions'] / (vs_new['sessions'] + vs_ret['sessions'])) * 100)|fmt('.0f') }}% of traffic and convert at <strong>{{ vs_ret['cvr']|fmt('.2f') }}%</strong>, versus {{ vs_new['cvr']|fmt('.2f') }}% for new sessions ({{ visitor_cvr_ratio|fmt('.1f') }}× higher).</p>
+        <p class="caveat-note">This is an association, not proof that returning caused the higher conversion: returning users may already be more engaged.</p>
+      </div>
+    </div>
+  </div>
+{% endif %}

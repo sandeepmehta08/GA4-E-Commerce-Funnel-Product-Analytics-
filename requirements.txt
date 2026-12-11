@@ -1,0 +1,23 @@
+# GA4 Funnel Analysis — Python dependencies
+# Install:  pip install -r requirements.txt
+
+pandas>=2.0
+plotly>=5.18
+google-cloud-bigquery>=3.17
+grpcio>=1.83         # BigQuery's transport; google-auth requires 1.83+ (post-quantum TLS) from April 2027
+jinja2>=3.1          # dashboard.html template (templates/)
+
+# Required by BigQuery's .to_dataframe() — omitting these causes a
+# cryptic dtype error rather than a missing-package error.
+db-dtypes>=1.2
+pyarrow>=14.0
+
+# Confidence intervals and chi-square tests (stats_utils.py).
+scipy>=1.11
+
+# Static PNG fallbacks for charts in the analysis notebook.
+kaleido>=1.0
+
+# Optional — only needed for the AI-generated product brief section.
+anthropic>=0.39
+# google-genai     # optional free alternative for the brief (notebook Section 10e)

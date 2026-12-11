@@ -1,0 +1,37 @@
+# Personal / career material — never publish
+_private/
+
+# Never commit Google Cloud service account keys
+google_creds.json
+*credentials*.json
+*.pem
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Python
+__pycache__/
+.pytest_cache/
+*.py[cod]
+.venv/
+venv/
+.env
+
+# IDE / tool config
+.claude/
+.vscode/
+.vercel/
+
+# OS
+.DS_Store
+
+# The AI brief (product_brief_ga4_funnel.md) and the exact context it was written
+# from (product_brief_context.json) are TRACKED: the reviewed brief is a deliberate
+# artefact, like dashboard.html, embedded by the scheduled regeneration (E8).
+
+# Private Claude session guide
+CLAUDE.md
+
+# Power BI data and SQL written by powerbi_export.py (generated output)
+powerbi/data/
+powerbi/sql/

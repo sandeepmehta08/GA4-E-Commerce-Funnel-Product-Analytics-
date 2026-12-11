@@ -1,0 +1,11 @@
+{#- The conclusion uses the analyst-set 10pp threshold; 7–10pp is borderline. -#}
+{% if channel_is_driver %}
+<p><strong>Traffic mix contributes to the discovery loss.</strong> Product reach ranges from {{ worst_view_pct|fmt('.1f') }}% for {{ worst_view_channel }} to {{ best_view_pct|fmt('.1f') }}% for {{ best_view_channel }}, a {{ channel_view_spread|fmt('.1f') }}pp spread.</p>
+<p>Review {{ worst_view_channel }} landing pages against the promise that brought visitors there.</p>
+{% elif channel_borderline %}
+<p><strong>The issue appears to be on-site discovery, though the result is borderline.</strong> The {{ channel_view_spread|fmt('.1f') }}pp channel spread is just below the 10pp threshold, and every channel loses at least {{ (100 - best_view_pct)|fmt('.0f') }}% of sessions before a product view.</p>
+<p>Before redesigning navigation, review {{ worst_view_channel }} landing pages against their traffic promise.</p>
+{% else %}
+<p><strong>The discovery leak appears to be on the site, not in the traffic.</strong> Channel product reach varies by {{ channel_view_spread|fmt('.1f') }}pp, below the 10pp threshold, and every channel loses at least {{ (100 - best_view_pct)|fmt('.0f') }}% of sessions before a product view.</p>
+<p>Prioritize testing navigation and product discovery before reallocating acquisition budget.</p>
+{% endif %}

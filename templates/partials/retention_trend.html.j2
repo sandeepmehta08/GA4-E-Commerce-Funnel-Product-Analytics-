@@ -1,0 +1,4 @@
+{% if has_retention_trend %}
+<p>Week-1 return {{ "fell" if retention_fell else "rose" }} from {{ trend_from.lo|fmt('.0f') }}–{{ trend_from.hi|fmt('.0f') }}% in {{ trend_from.month }} to {{ trend_to.lo|fmt('.0f') }}–{{ trend_to.hi|fmt('.0f') }}% in {{ trend_to.month }} cohorts.</p>
+<p>{% if not retention_changed %}<strong>No clear change:</strong> the difference is within sampling noise.{% elif retention_mix_share < 50 %}<strong>The change occurred within channels, not because the traffic mix shifted.</strong>{% else %}<strong>Channel mix explains about {{ retention_mix_share|fmt('.0f') }}% of the change.</strong>{% endif %} The sample cannot establish why users returned.</p>
+{% endif %}
